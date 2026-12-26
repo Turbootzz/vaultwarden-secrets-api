@@ -17,6 +17,10 @@ import (
 	"github.com/google/uuid"
 )
 
+// clientVersion is sent as Bitwarden-Client-Version: Vaultwarden 1.38.0+ rejects a login without it,
+// and below 2024.12.0 it leaves SSH key ciphers out of the sync.
+const clientVersion = "2024.12.0"
+
 // PreloginResponse contains the KDF parameters from the server.
 type PreloginResponse struct {
 	KDF            int  `json:"kdf"`
@@ -483,8 +487,7 @@ func (ac *APIClient) Sync(ctx context.Context) ([]DecryptedItem, SyncNameMaps, [
 		return nil, emptySyncNameMaps(), nil, fmt.Errorf("create sync request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	// Vaultwarden leaves SSH key ciphers out of the sync for older or unversioned clients.
-	req.Header.Set("Bitwarden-Client-Version", "2024.12.0")
+	req.Header.Set("Bitwarden-Client-Version", clientVersion)
 
 	resp, err := ac.httpClient.Do(req)
 	if err != nil {
@@ -732,6 +735,7 @@ func (ac *APIClient) postForm(ctx context.Context, data url.Values) (*http.Respo
 		return nil, fmt.Errorf("create token request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Bitwarden-Client-Version", clientVersion)
 	return ac.httpClient.Do(req)
 }
 
