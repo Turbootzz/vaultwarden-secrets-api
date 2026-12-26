@@ -17,9 +17,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// clientVersion is sent as Bitwarden-Client-Version: Vaultwarden 1.38.0+ rejects a login without it,
-// and below 2024.12.0 it leaves SSH key ciphers out of the sync.
-const clientVersion = "2024.12.0"
+// clientVersion is sent as Bitwarden-Client-Version: Vaultwarden 1.38.0+ rejects logins
+// without a sufficiently recent version (invalid_client_version), and older versions omit SSH key ciphers.
+const clientVersion = "2026.11.5"
 
 // PreloginResponse contains the KDF parameters from the server.
 type PreloginResponse struct {
@@ -90,6 +90,9 @@ type SyncCipher struct {
 	Card           *SyncCard   `json:"card"`
 	SSHKey         *SyncSSHKey `json:"sshKey"`
 	Fields         []SyncField `json:"fields"`
+	// Key is the per-item key (cipher key encryption), wrapped with the user or
+	// org key. Newer Bitwarden clients set it on every item they create.
+	Key *string `json:"key"`
 }
 
 // SyncLogin contains encrypted login data.
@@ -591,6 +594,18 @@ func (ac *APIClient) Sync(ctx context.Context) ([]DecryptedItem, SyncNameMaps, [
 				}
 				continue
 			}
+		}
+
+		if c.Key != nil && strings.TrimSpace(*c.Key) != "" {
+			itemKey, err := DecryptCipherKey(*c.Key, decryptKey)
+			if err != nil {
+				logger.Debug.Printf("Failed to unwrap item key for cipher %s: %v", c.ID, err)
+				if c.ID != "" {
+					failed = append(failed, newFailedCipher(c))
+				}
+				continue
+			}
+			decryptKey = itemKey
 		}
 
 		item, err := decryptCipher(c, decryptKey)

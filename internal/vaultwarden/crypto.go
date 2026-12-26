@@ -30,6 +30,7 @@ const (
 	EncTypeAesCbc256_HmacSha256_B64 = 2
 	EncTypeRsa2048_OaepSha256_B64   = 3
 	EncTypeRsa2048_OaepSha1_B64     = 4
+	EncTypeCoseEncrypt0             = 7
 )
 
 // KDF types.
@@ -69,10 +70,12 @@ const (
 	argon2MinMemoryMiB   = 16
 )
 
-// SymmetricKey holds the encryption and MAC keys for AES-CBC + HMAC-SHA256.
+// SymmetricKey holds the key material for legacy AES-CBC + HMAC-SHA256 keys (Alg == 0)
+// or COSE symmetric keys (Alg == -70010 for XAES-256-GCM, 3 for A256GCM).
 type SymmetricKey struct {
-	EncKey []byte // 32 bytes for AES-256
-	MacKey []byte // 32 bytes for HMAC-SHA256
+	EncKey []byte // 32 bytes for AES-256 / XAES-256-GCM
+	MacKey []byte // 32 bytes for HMAC-SHA256 (empty for AEAD/COSE keys)
+	Alg    int64  // 0 for legacy Aes256CbcHmac, or COSE algorithm ID
 }
 
 // CipherString represents an encrypted Bitwarden value.
@@ -137,6 +140,12 @@ func ParseCipherString(s string) (*CipherString, error) {
 			return nil, fmt.Errorf("invalid RSA ciphertext: %w", err)
 		}
 
+	case EncTypeCoseEncrypt0:
+		// COSE_Encrypt0: single base64-encoded CBOR payload.
+		if cs.CT, err = base64.StdEncoding.DecodeString(parts[1]); err != nil {
+			return nil, fmt.Errorf("invalid COSE_Encrypt0 payload: %w", err)
+		}
+
 	default:
 		return nil, fmt.Errorf("unsupported encryption type: %d", encType)
 	}
@@ -146,6 +155,10 @@ func ParseCipherString(s string) (*CipherString, error) {
 
 // Decrypt decrypts a CipherString using the provided symmetric key.
 func (cs *CipherString) Decrypt(key SymmetricKey) ([]byte, error) {
+	if cs.Type == EncTypeCoseEncrypt0 {
+		return decryptCOSEEncrypt0(cs.CT, key)
+	}
+
 	if len(cs.IV) != aes.BlockSize {
 		return nil, fmt.Errorf("invalid IV length: %d", len(cs.IV))
 	}
@@ -310,15 +323,7 @@ func DecryptSymmetricKey(encryptedKey string, masterKey []byte) (SymmetricKey, e
 		}
 	}
 
-	// The decrypted key is 64 bytes: first 32 = encKey, last 32 = macKey.
-	if len(decrypted) != 64 {
-		return SymmetricKey{}, fmt.Errorf("unexpected symmetric key length: %d (expected 64)", len(decrypted))
-	}
-
-	return SymmetricKey{
-		EncKey: decrypted[:32],
-		MacKey: decrypted[32:],
-	}, nil
+	return parseSymmetricKeyBytes(decrypted, "symmetric key")
 }
 
 // DecryptRSA decrypts a CipherString using an RSA private key (OAEP).
@@ -382,14 +387,23 @@ func DecryptOrgKey(encryptedOrgKey string, privateKey *rsa.PrivateKey) (Symmetri
 		return SymmetricKey{}, fmt.Errorf("RSA decrypt org key: %w", err)
 	}
 
-	if len(decrypted) != 64 {
-		return SymmetricKey{}, fmt.Errorf("unexpected org key length: %d (expected 64)", len(decrypted))
+	return parseSymmetricKeyBytes(decrypted, "org key")
+}
+
+// DecryptCipherKey unwraps a per-item key (cipher key encryption) with the
+// user or organization key that protects the item.
+func DecryptCipherKey(encryptedKey string, key SymmetricKey) (SymmetricKey, error) {
+	cs, err := ParseCipherString(encryptedKey)
+	if err != nil {
+		return SymmetricKey{}, fmt.Errorf("parse cipher key: %w", err)
 	}
 
-	return SymmetricKey{
-		EncKey: decrypted[:32],
-		MacKey: decrypted[32:],
-	}, nil
+	decrypted, err := cs.Decrypt(key)
+	if err != nil {
+		return SymmetricKey{}, fmt.Errorf("decrypt cipher key: %w", err)
+	}
+
+	return parseSymmetricKeyBytes(decrypted, "cipher key")
 }
 
 // pkcs7Unpad removes PKCS#7 padding.
