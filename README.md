@@ -563,7 +563,7 @@ However, for each dimension (organization | collection | folder) you can only fi
 |-------|-------|-----|
 | `prelogin failed (HTTP 502)` | Can't reach Vaultwarden | Check `VAULTWARDEN_URL` — is it reachable from the container? |
 | `Two factor required` | Account has 2FA enabled | Set `VAULTWARDEN_CLIENT_ID` and `VAULTWARDEN_CLIENT_SECRET` (see [2FA section](#2fa--two-step-login)) |
-| `MAC verification failed` | Wrong password or org-owned items | Normal for individual items shared via organizations — they use a different key. If *every* item fails, see the row below |
+| `MAC verification failed` | Wrong master password, or an item encrypted with a key that doesn't match | Not expected for healthy items: organization items and items with their own key (created or edited in newer Bitwarden clients) are both supported. For a single item, set `DEBUG=true` to find its UUID, then open and re-save it in the web vault. If *every* item fails, see the row below |
 | `sync decrypted 0 of N ciphers (M failures), refusing to replace cache` | No usable decryption key for any item — wrong master password, or every item is org-owned and the org key can't be decrypted | Check `VAULTWARDEN_PASSWORD` and that at least one item is decryptable. Rather than serve an empty vault, the service keeps the last good cache — and refuses to start if this happens on the first sync |
 | `missing authorization header` | No Bearer token in request | Add `-H "Authorization: Bearer YOUR_API_KEY"` to your request |
 | `secret not found` | Item name doesn't match, the item is in the trash, or it's out of the key's scope | **The server log says which** — see [Diagnosing a failed secret lookup](#diagnosing-a-failed-secret-lookup). The response is identical for every cause by design |
