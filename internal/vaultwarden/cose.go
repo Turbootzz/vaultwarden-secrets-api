@@ -14,9 +14,9 @@ import (
 const (
 	coseKeyTypeSymmetric = 4
 
-	coseAlgA256GCM                  int64 = 3
-	coseAlgXAes256Gcm               int64 = -70010
-	coseAlgAes256CbcHmacSha256Aead  int64 = -70011
+	coseAlgA256GCM                 int64 = 3
+	coseAlgXAes256Gcm              int64 = -70010
+	coseAlgAes256CbcHmacSha256Aead int64 = -70011
 
 	coseHeaderAlg         int64 = 1
 	coseHeaderContentType int64 = 3

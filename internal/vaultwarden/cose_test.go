@@ -6,6 +6,7 @@ import (
 	"crypto/cipher"
 	"encoding/base64"
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	"github.com/fxamacker/cbor/v2"
@@ -150,5 +151,16 @@ func TestDecryptCOSEEncrypt0_XAes256GcmRoundTrip(t *testing.T) {
 	}
 	if !bytes.Equal(gotTagged, plaintext) {
 		t.Fatalf("tagged got %q, want %q", gotTagged, plaintext)
+	}
+}
+
+// AEAD keys have no MacKey, so the type 0 guard must also look at Alg.
+func TestDecrypt_RejectsType0UnderCOSEKey(t *testing.T) {
+	cs := &CipherString{Type: EncTypeAesCbc256_B64, IV: make([]byte, aes.BlockSize), CT: make([]byte, aes.BlockSize)}
+	for _, alg := range []int64{coseAlgXAes256Gcm, coseAlgA256GCM} {
+		_, err := cs.Decrypt(SymmetricKey{EncKey: bytes.Repeat([]byte{0x07}, 32), Alg: alg})
+		if err == nil || !strings.Contains(err.Error(), "refusing unauthenticated type 0") {
+			t.Fatalf("alg %d: got err %v, want type 0 refusal", alg, err)
+		}
 	}
 }

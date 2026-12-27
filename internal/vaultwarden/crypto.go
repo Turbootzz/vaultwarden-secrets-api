@@ -169,9 +169,10 @@ func (cs *CipherString) Decrypt(key SymmetricKey) ([]byte, error) {
 	// A key carrying a MAC key belongs to a MAC'd encryption type. Accepting an
 	// unauthenticated type 0 value under such a key would let whoever serves the
 	// payload strip integrity protection by relabelling the cipher string, so
-	// type 0 is only honoured for legacy keys that have no MAC key at all.
-	if cs.Type == EncTypeAesCbc256_B64 && len(key.MacKey) > 0 {
-		return nil, errors.New("refusing unauthenticated type 0 cipher string under a MAC-carrying key")
+	// type 0 is only honoured for legacy keys that have no MAC key at all. COSE
+	// keys (Alg != 0) are authenticated too, though AEAD ones carry no MAC key.
+	if cs.Type == EncTypeAesCbc256_B64 && (len(key.MacKey) > 0 || key.Alg != 0) {
+		return nil, errors.New("refusing unauthenticated type 0 cipher string under an authenticated key")
 	}
 
 	// Verify MAC if present (type 2).
