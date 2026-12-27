@@ -17,9 +17,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// clientVersion is sent as Bitwarden-Client-Version: Vaultwarden 1.38.0+ rejects a login without it,
-// and below 2024.12.0 it leaves SSH key ciphers out of the sync.
-const clientVersion = "2024.12.0"
+// clientVersion is sent as Bitwarden-Client-Version: Vaultwarden 1.38.0+ rejects logins
+// without a sufficiently recent version (invalid_client_version), and older versions omit SSH key ciphers.
+const clientVersion = "2026.11.5"
 
 // PreloginResponse contains the KDF parameters from the server.
 type PreloginResponse struct {
